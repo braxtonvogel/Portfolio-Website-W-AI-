@@ -31,7 +31,14 @@ export default function Home() {
   const [welcomeClass, setWelcomeClass] = useState("");
   const [spaceClass, setSpaceClass] = useState("");
   const [hint, setHint] = useState(false);
-  const [tilt, setTilt] = useState("rotateY(0deg) rotateX(0deg)");
+  // The stage's mouse-follow tilt is state of the world's own tilt element (TiltLayer in World.tsx), so a step of
+  // the mouse re-renders that one element and not this page. Only its last value is kept here, where it outlives
+  // the world: a second dive opens tilted the way the first was left.
+  const lastTilt = useRef("rotateY(0deg) rotateX(0deg)");
+  const readTilt = useCallback(() => lastTilt.current, []);
+  const saveTilt = useCallback((tilt: string) => {
+    lastTilt.current = tilt;
+  }, []);
   const [booting, setBooting] = useState(false);
   const [worldStart, setWorldStart] = useState(false);
   // between two floors out in space the nav's links step back with the floor dots (see World)
@@ -230,10 +237,6 @@ export default function Home() {
     }, 1150);
   }
 
-  const onTilt = useCallback((dx: number, dy: number) => {
-    setTilt(`rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 2.5).toFixed(2)}deg)`);
-  }, []);
-
   // same reasoning as onFloorChange above - bootDoneRef.current is read at
   // call time, so a permanently-stable wrapper still always invokes
   // whichever function the ref currently holds.
@@ -262,12 +265,12 @@ export default function Home() {
           spaceClass={spaceClass}
           floor={active}
           hint={hint}
-          tilt={tilt}
+          readTilt={readTilt}
+          saveTilt={saveTilt}
           reducedMotion={reducedMotion}
           mobile={isMobile}
           start={worldStart}
           onFloorChange={onFloorChange}
-          onTilt={onTilt}
           onReady={handleReady}
           onTravel={setTravel}
         />

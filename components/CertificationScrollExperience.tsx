@@ -63,10 +63,40 @@ export default function CertificationScrollExperience({
     if (!container) return;
 
     let rafId: number;
+    // What the last frame that wrote worked from. Everything written below follows from the scroll position, the
+    // two heights and, while a pulse runs, the time. So a frame with the same three numbers and no pulse, coming
+    // after a frame that had no pulse either, would write every style again exactly as it already stands: it is
+    // skipped. Starts as "pulsing", so the first frame always writes.
+    let lastScrollTop = -1;
+    let lastScrollHeight = -1;
+    let lastClientHeight = -1;
+    let wasPulsing = true;
 
     const tick = () => {
+      // the three layout numbers are read once, before anything is written: reading one after a write makes the
+      // browser work the layout out again on the spot, and none of them can change from the writes below
       const scrollTop = container.scrollTop;
-      const maxScroll = container.scrollHeight - container.clientHeight;
+      const scrollHeight = container.scrollHeight;
+      const clientHeight = container.clientHeight;
+      const pulseElapsed = performance.now() - pulseRef.current.start;
+      const pulseDuration = 900;
+      const pulsing = pulseElapsed < pulseDuration;
+      if (
+        !pulsing &&
+        !wasPulsing &&
+        scrollTop === lastScrollTop &&
+        scrollHeight === lastScrollHeight &&
+        clientHeight === lastClientHeight
+      ) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastScrollTop = scrollTop;
+      lastScrollHeight = scrollHeight;
+      lastClientHeight = clientHeight;
+      wasPulsing = pulsing;
+
+      const maxScroll = scrollHeight - clientHeight;
       const progress = maxScroll > 0 ? scrollTop / maxScroll : 0;
 
       // liquid glass blobs
@@ -86,19 +116,17 @@ export default function CertificationScrollExperience({
       }
 
       // whole-line pulse: dips down then returns as a new section becomes active
-      const pulseElapsed = performance.now() - pulseRef.current.start;
-      const pulseDuration = 900;
       const pulseT = Math.min(pulseElapsed / pulseDuration, 1);
       const pulseMultiplier =
-        pulseElapsed < pulseDuration ? 1 - 0.6 * Math.sin(pulseT * Math.PI) : 1;
+        pulsing ? 1 - 0.6 * Math.sin(pulseT * Math.PI) : 1;
 
-      const viewportCenter = scrollTop + container.clientHeight / 2;
+      const viewportCenter = scrollTop + clientHeight / 2;
 
       pathRefs.current.forEach((el, i) => {
         if (!el) return;
-        const segmentCenter = (i + 0.5) * container.clientHeight;
+        const segmentCenter = (i + 0.5) * clientHeight;
         const distanceInSections =
-          Math.abs(segmentCenter - viewportCenter) / container.clientHeight;
+          Math.abs(segmentCenter - viewportCenter) / clientHeight;
         const baseCloseness = Math.max(0, 1 - Math.pow(distanceInSections / 1.3, 1.5));
         const closeness = Math.max(0, Math.min(1, baseCloseness * pulseMultiplier));
 
@@ -112,7 +140,9 @@ export default function CertificationScrollExperience({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, []);
+    // started afresh if the number of sections changes: a new section's line has no styles yet, and the skip
+    // above would otherwise leave it bare until the next scroll
+  }, [total]);
 
   // freeze background scroll while the deep-dive overlay is open
   useEffect(() => {

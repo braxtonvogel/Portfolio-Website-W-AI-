@@ -3,8 +3,9 @@
 import Navbar from "@/components/Navbar";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import FadeInSection from "@/components/FadeInSection";
+import ScrollProgress from "@/components/ScrollProgress";
 import CollapsibleSection from "@/components/CollapsibleSection";
 import { SITE_NAV_BRAND, SITE_NAV_PINNED, siteNavItems } from "@/lib/siteNav";
 
@@ -237,19 +238,8 @@ function ScreenshotBrowser() {
 }
 
 export default function SammyOSProject() {
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [backupOpen, setBackupOpen] = useState(false);
   const [activeFeature, setActiveFeature] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollTop = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      setScrollProgress((scrollTop / docHeight) * 100);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   return (
     <>
@@ -257,12 +247,10 @@ export default function SammyOSProject() {
       <main className="max-w-5xl mx-auto px-6 pt-28 pb-16 text-black dark:text-white">
 
       {/* PROGRESS BAR */}
-      <div className="fixed top-12 left-0 w-full h-[2px] bg-zinc-200 dark:bg-zinc-800 z-20">
-        <div
-          className="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-100"
-          style={{ width: `${scrollProgress}%` }}
-        />
-      </div>
+      <ScrollProgress
+        trackClassName="fixed top-12 left-0 w-full h-[2px] bg-zinc-200 dark:bg-zinc-800 z-20"
+        barClassName="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-cyan-400 transition-all duration-100"
+      />
 
       {/* BACK */}
       <FadeInSection trigger="view">

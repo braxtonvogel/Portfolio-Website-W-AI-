@@ -122,6 +122,44 @@ function ShaftWall({ x, mobile }: { x: number; mobile: boolean }) {
   return <canvas ref={ref} className={styles.shaftWall} aria-hidden="true" style={{ transform: `translate3d(${x}px, 0px, 400px) rotateY(90deg)` }} />;
 }
 
+type TiltHandle = {
+  /** Tilt toward where the pointer is: -0.5 to 0.5 across the world and down it, from its centre. */
+  set(dx: number, dy: number): void;
+};
+
+/**
+ * The stage's mouse-follow tilt: the element that carries it, holding the tilt as its own state.
+ *
+ * The tilt used to be state of the page, so every step of the mouse at the overview re-rendered the page, the nav
+ * and the whole world to change this one transform. Here a step re-renders this element alone: what is inside it
+ * comes in as `children`, which React leaves untouched while only the tilt changes. The transform written, and the
+ * update that writes it, are the ones the page made.
+ *
+ * `initial` and `onChange` are the page's. The last tilt outlives the world there, so a second dive opens tilted
+ * the way the first was left, as it always has.
+ */
+const TiltLayer = forwardRef<TiltHandle, { initial: () => string; onChange: (tilt: string) => void; still: boolean; children: React.ReactNode }>(
+  function TiltLayer({ initial, onChange, still, children }, ref) {
+    const [tilt, setTilt] = useState(initial);
+    useImperativeHandle(
+      ref,
+      () => ({
+        set(dx, dy) {
+          const next = `rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 2.5).toFixed(2)}deg)`;
+          onChange(next);
+          setTilt(next);
+        },
+      }),
+      [onChange]
+    );
+    return (
+      <div className={styles.tilt} style={{ transform: tilt, ...(still ? { transition: "none" } : undefined) }}>
+        {children}
+      </div>
+    );
+  }
+);
+
 export type WorldHandle = {
   /** Glide the camera to a floor (index into SECTION_ORDER). */
   goTo(floor: number): void;
@@ -154,7 +192,9 @@ const World = forwardRef<
     /** The floor currently in focus, or null between floors / at the overview. */
     floor: Section | null;
     hint: boolean;
-    tilt: string;
+    /** The stage's mouse-follow tilt as it was last left (a CSS transform), and where to keep it: see TiltLayer. */
+    readTilt: () => string;
+    saveTilt: (tilt: string) => void;
     reducedMotion: boolean;
     /** Phone composition: everything on the center line, panel under its monolith. */
     mobile: boolean;
@@ -164,13 +204,14 @@ const World = forwardRef<
      * of the panel fading to black and the world then popping on. */
     start: boolean;
     onFloorChange: (section: Section | null) => void;
-    onTilt: (dx: number, dy: number) => void;
     onReady?: () => void;
     /** True while the camera is between two floors out in space - the nav steps back with the floor dots. */
     onTravel?: (travelling: boolean) => void;
   }
->(function World({ spaceClass, floor, hint, tilt, reducedMotion, mobile, start, onFloorChange, onTilt, onReady, onTravel }, ref) {
+>(function World({ spaceClass, floor, hint, readTilt, saveTilt, reducedMotion, mobile, start, onFloorChange, onReady, onTravel }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const tiltRef = useRef<TiltHandle>(null);
+  const onTilt = useCallback((dx: number, dy: number) => tiltRef.current?.set(dx, dy), []);
   const worldRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const hudRef = useRef<HTMLDivElement>(null);
@@ -217,8 +258,7 @@ const World = forwardRef<
   // these never need to resize. Built once instead of as fresh inline
   // arrows on every render, which previously made React detach and
   // reattach all 12 monolith/panel refs (old callback called with null,
-  // new one with the element) on every render - including every mouse-move
-  // tilt frame at the overview.
+  // new one with the element) on every render.
   const monoRefCbs = useMemo(
     () => SECTION_ORDER.map((_, i) => (el: HTMLDivElement | null) => { monoRefs.current[i] = el; }),
     []
@@ -523,8 +563,7 @@ const World = forwardRef<
   // getSectionContent is a pure function of (section, renderPdf), and
   // renderPdf here is exactly `activeIndex === i` - so the six panels' whole
   // element trees (the Skills panel alone builds ~40 links) only need
-  // rebuilding when activeIndex changes, not on every World render (a mouse
-  // tilt at the overview re-renders World at pointer rate).
+  // rebuilding when activeIndex changes, not on every World render.
   const panelContent = useMemo(
     () => SECTION_ORDER.map((section, i) => getSectionContent(section, activeIndex === i)),
     [activeIndex]
@@ -541,7 +580,7 @@ const World = forwardRef<
       <div className={styles.horizon} />
       <Backdrop ref={backdropRef} start={start} reducedMotion={reducedMotion} />
       <div ref={stageRef} className={styles.stage}>
-        <div className={styles.tilt} style={{ transform: tilt, ...worldTransition }}>
+        <TiltLayer ref={tiltRef} initial={readTilt} onChange={saveTilt} still={reducedMotion}>
           <div className={styles.rig} style={worldTransition}>
             <div ref={worldRef} className={styles.world} style={{ transform: worldTransform(DEPTH_MIN, mobile) }}>
               <ShaftWall x={-wallX(mobile)} mobile={mobile} />
@@ -576,7 +615,7 @@ const World = forwardRef<
               ))}
             </div>
           </div>
-        </div>
+        </TiltLayer>
       </div>
 
       {/* Everything flat on top of the scene. Its own element, with a class

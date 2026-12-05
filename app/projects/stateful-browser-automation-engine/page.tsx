@@ -3,40 +3,21 @@
 import Navbar from "@/components/Navbar";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import Image from "next/image";
-import { useEffect, useState } from "react";
 import FadeInSection from "@/components/FadeInSection";
 import CollapsibleSection from "@/components/CollapsibleSection";
+import ScrollProgress from "@/components/ScrollProgress";
 import { SITE_NAV_BRAND, SITE_NAV_PINNED, siteNavItems } from "@/lib/siteNav";
 
 export default function StatefulBrowserAutomationProject() {
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollTop = window.scrollY;
-      const docHeight =
-        document.documentElement.scrollHeight - window.innerHeight;
-
-      const progress = (scrollTop / docHeight) * 100;
-      setScrollProgress(progress);
-    };
-
-    window.addEventListener("scroll", handleScroll);
-
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   return (
     <>
       <Navbar brand={SITE_NAV_BRAND} pinned={SITE_NAV_PINNED} items={siteNavItems("projects")} />
       <main className="max-w-5xl mx-auto px-6 pt-28 pb-16 text-black dark:text-white">
       {/* ================= PROGRESS BAR ================= */}
-      <div className="fixed top-12 left-0 w-full h-1 bg-zinc-200 dark:bg-zinc-800 z-20">
-        <div
-          className="h-full bg-black dark:bg-white transition-all"
-          style={{ width: `${scrollProgress}%` }}
-        />
-      </div>
+      <ScrollProgress
+        trackClassName="fixed top-12 left-0 w-full h-1 bg-zinc-200 dark:bg-zinc-800 z-20"
+        barClassName="h-full bg-black dark:bg-white transition-all"
+      />
 
       {/* ================= BACK BUTTON ================= */}
       <FadeInSection>
