@@ -16,6 +16,13 @@ const APPRENTICESHIP_ANSWER =
   "Since October 2026 Braxton has been a part-time Software Engineer Apprentice at Clear Measure, Inc., on a flexible schedule, working on software engineering tasks assigned directly by Jeffrey Palermo. You can see it on the Experience floor.";
 const MENTORSHIP_ANSWER =
   "Braxton has been mentored by Jeffrey Palermo since September 2026. His notes from their discussions on software architecture are on the Early Dev floor.";
+// every certification by name: "the A", "the A and the B", "the A, the B and the C"
+const CERTIFICATION_NAMES = certifications.map((c) => `the ${c.title}`);
+const CERTIFICATION_ANSWER = `Yes — Braxton holds ${
+  CERTIFICATION_NAMES.length > 1
+    ? `${CERTIFICATION_NAMES.slice(0, -1).join(", ")} and ${CERTIFICATION_NAMES[CERTIFICATION_NAMES.length - 1]}`
+    : CERTIFICATION_NAMES[0]
+}. You can view ${CERTIFICATION_NAMES.length > 1 ? "them" : "it"} on the Certifications page.`;
 
 /* ================= KNOWLEDGE BASE ================= */
 const knowledgeBase = {
@@ -433,9 +440,9 @@ const knowledgeBase = {
     palermo: MENTORSHIP_ANSWER,
     jeffrey: MENTORSHIP_ANSWER,
 
-    certification: `Yes — Braxton holds the ${certifications.map((c) => c.title).join(", ")}. You can view it on the Certifications page.`,
-    certifications: `Yes — Braxton holds the ${certifications.map((c) => c.title).join(", ")}. You can view it on the Certifications page.`,
-    certificate: `Yes — Braxton holds the ${certifications.map((c) => c.title).join(", ")}. You can view it on the Certifications page.`,
+    certification: CERTIFICATION_ANSWER,
+    certifications: CERTIFICATION_ANSWER,
+    certificate: CERTIFICATION_ANSWER,
   },
 };
 

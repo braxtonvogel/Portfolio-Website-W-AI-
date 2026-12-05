@@ -3,20 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import CertParts from "@/components/CertParts";
 import type { Certification, CertSegment } from "@/lib/certifications";
-
-// Course completion certificates, in order — files live in /public
-const certificateFiles = [
-  { number: 1, label: "Foundations: Data, Data, Everywhere", file: "/Foundations-Data,Data,Everywhere.png" },
-  { number: 2, label: "Ask Questions to Make Data-Driven Decisions", file: "/Ask_Questions_To_MakeData-Driven_Decisions.png" },
-  { number: 3, label: "Prepare Data for Exploration", file: "/Prepare_Data_For_Exploration.png" },
-  { number: 4, label: "Process Data from Dirty to Clean", file: "/Process_Data_From_Dirty_to_Clean.png" },
-  { number: 5, label: "Analyze Data to Answer Questions", file: "/Analyze_Data_to_Answer_Questions.png" },
-  { number: 6, label: "Share Data Through the Art of Visualization", file: "/Share_Data_Through_the_Art_of_Visualization.png" },
-  { number: 7, label: "Introduction to Data Analysis Using Python", file: "/Introduction_to_Data_Analysis_Using_Python.png" },
-  { number: 8, label: "Google Data Analytics Capstone: Complete a Case Study", file: "/Google_Data_Analytics_Capstone-Complete_a_Case_Study.png" },
-  { number: 9, label: "Accelerate Your Job Search with AI", file: "/Accelerate_Your_Job_Search_with_AI.png" },
-];
 
 export default function CertificationScrollExperience({
   cert,
@@ -33,10 +21,13 @@ export default function CertificationScrollExperience({
   const [activeIndex, setActiveIndex] = useState(0);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
-  const [activeCertTab, setActiveCertTab] = useState(1);
+  // course completion certificates, in order; a certification without any has no gallery section
+  const certificateFiles = cert.courseCertificates ?? [];
+  const hasGallery = certificateFiles.length > 0;
+  const [activeCertTab, setActiveCertTab] = useState(certificateFiles[0]?.number ?? 1);
 
-  const total = cert.segments.length + 2; // +1 hero section, +1 certificate gallery section
-  const galleryIndex = total - 1;
+  const total = cert.segments.length + (hasGallery ? 2 : 1); // +1 hero section, +1 certificate gallery section
+  const galleryIndex = total - 1; // only used when there is a gallery
 
   // track which section is centered, for the progress dots + subtle card highlight
   useEffect(() => {
@@ -321,13 +312,17 @@ export default function CertificationScrollExperience({
       >
         <div className="max-w-2xl mx-auto text-center">
           <div className="relative w-full aspect-[16/9] rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 mt-6">
-            <Image
-              src={cert.image}
-              alt={cert.title}
-              fill
-              sizes="(min-width: 672px) 672px, 100vw"
-              className="object-cover"
-            />
+            {cert.image ? (
+              <Image
+                src={cert.image}
+                alt={cert.title}
+                fill
+                sizes="(min-width: 672px) 672px, 100vw"
+                className="object-cover"
+              />
+            ) : (
+              <CertParts cert={cert} variant="panel" />
+            )}
           </div>
 
           <h1 className="text-4xl font-bold mt-6">{cert.title}</h1>
@@ -404,53 +399,55 @@ export default function CertificationScrollExperience({
         );
       })}
 
-      {/* certificate gallery section — numbered tabs 1-9, one certificate image per tab */}
-      <section
-        ref={(el) => { sectionRefs.current[galleryIndex] = el; }}
-        data-index={galleryIndex}
-        className="snap-start min-h-screen w-full flex items-center relative z-10 px-6 py-20"
-      >
-        <div className="max-w-3xl w-full mx-auto">
-          <h2 className="text-3xl font-bold mb-6">Course Certificates</h2>
+      {/* certificate gallery section — one numbered tab per course, one certificate image per tab */}
+      {hasGallery && (
+        <section
+          ref={(el) => { sectionRefs.current[galleryIndex] = el; }}
+          data-index={galleryIndex}
+          className="snap-start min-h-screen w-full flex items-center relative z-10 px-6 py-20"
+        >
+          <div className="max-w-3xl w-full mx-auto">
+            <h2 className="text-3xl font-bold mb-6">Course Certificates</h2>
 
-          <div className="rounded-2xl border border-zinc-200/70 dark:border-zinc-800/70 bg-white/60 dark:bg-zinc-950/50 backdrop-blur-md shadow-sm p-6">
-            <div className="flex flex-wrap gap-2 mb-6">
-              {certificateFiles.map((c) => (
-                <button
-                  key={c.number}
-                  onClick={() => setActiveCertTab(c.number)}
-                  aria-label={`View certificate ${c.number}: ${c.label}`}
-                  className={`h-9 w-9 rounded-full text-sm font-medium transition-colors ${
-                    activeCertTab === c.number
-                      ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-                      : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  {c.number}
-                </button>
-              ))}
+            <div className="rounded-2xl border border-zinc-200/70 dark:border-zinc-800/70 bg-white/60 dark:bg-zinc-950/50 backdrop-blur-md shadow-sm p-6">
+              <div className="flex flex-wrap gap-2 mb-6">
+                {certificateFiles.map((c) => (
+                  <button
+                    key={c.number}
+                    onClick={() => setActiveCertTab(c.number)}
+                    aria-label={`View certificate ${c.number}: ${c.label}`}
+                    className={`h-9 w-9 rounded-full text-sm font-medium transition-colors ${
+                      activeCertTab === c.number
+                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
+                        : "bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {c.number}
+                  </button>
+                ))}
+              </div>
+
+              {activeCertificate && (
+                <>
+                  <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400 mb-3">
+                    {activeCertificate.label}
+                  </p>
+
+                  <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+                    <Image
+                      src={activeCertificate.file}
+                      alt={activeCertificate.label}
+                      fill
+                      sizes="(min-width: 768px) 768px, 100vw"
+                      className="object-contain"
+                    />
+                  </div>
+                </>
+              )}
             </div>
-
-            {activeCertificate && (
-              <>
-                <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400 mb-3">
-                  {activeCertificate.label}
-                </p>
-
-                <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                  <Image
-                    src={activeCertificate.file}
-                    alt={activeCertificate.label}
-                    fill
-                    sizes="(min-width: 768px) 768px, 100vw"
-                    className="object-contain"
-                  />
-                </div>
-              </>
-            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* deep-dive overlay */}
       {activeSegment && (

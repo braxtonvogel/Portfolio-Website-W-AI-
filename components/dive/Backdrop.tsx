@@ -5,8 +5,9 @@ import styles from "./dive.module.css";
 import type { BackdropController } from "./backdropRenderer";
 
 export type BackdropHandle = {
-  /** 0 at the overview, 1 at the deepest floor - drives the city's rise and the water darkening. */
-  setDescent(t: number): void;
+  /** 0 at the overview, 1 at the deepest floor - drives the city's rise, the water darkening and,
+   * past the second floor, everything in space. `snap` skips the backdrop's own lag. */
+  setDescent(t: number, snap?: boolean): void;
 };
 
 /**
@@ -19,28 +20,24 @@ export type BackdropHandle = {
  * canvas and the existing CSS scene carries on unchanged.
  *
  * `start` kicks off the build-in (it plays once, after the loading screen
- * hands over - same moment the grid floor begins to grow). `dimmed` sinks the
- * city partly back into the water while a floor is in focus so the panel
- * stays legible. `setDescent` (via ref) is fed every frame by the descent.
+ * hands over - same moment the grid floor begins to grow). `setDescent` (via
+ * ref) is fed every frame by the descent, and everything else follows from
+ * that depth.
  */
-const Backdrop = forwardRef<BackdropHandle, { start: boolean; dimmed: boolean; reducedMotion: boolean }>(function Backdrop(
-  { start, dimmed, reducedMotion },
-  ref
-) {
+const Backdrop = forwardRef<BackdropHandle, { start: boolean; reducedMotion: boolean }>(function Backdrop({ start, reducedMotion }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrl = useRef<BackdropController | null>(null);
   // the renderer is mounted asynchronously - remember the latest values so it
   // starts in the right state whenever it does land
   const startRef = useRef(start);
-  const dimmedRef = useRef(dimmed);
   const descentRef = useRef(0);
 
   useImperativeHandle(
     ref,
     () => ({
-      setDescent(t: number) {
+      setDescent(t: number, snap?: boolean) {
         descentRef.current = t;
-        ctrl.current?.setDescent(t);
+        ctrl.current?.setDescent(t, snap);
       },
     }),
     []
@@ -50,11 +47,6 @@ const Backdrop = forwardRef<BackdropHandle, { start: boolean; dimmed: boolean; r
     startRef.current = start;
     ctrl.current?.setStart(start);
   }, [start]);
-
-  useEffect(() => {
-    dimmedRef.current = dimmed;
-    ctrl.current?.setDimmed(dimmed);
-  }, [dimmed]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -67,7 +59,6 @@ const Backdrop = forwardRef<BackdropHandle, { start: boolean; dimmed: boolean; r
         ctrl.current = mountBackdrop(canvas, {
           reducedMotion,
           start: startRef.current,
-          dimmed: dimmedRef.current,
           descent: descentRef.current,
         });
       })

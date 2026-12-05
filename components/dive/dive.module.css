@@ -185,20 +185,15 @@
 
 /* the two grid walls flanking the column - the floor's look stood on its
    side, fading into the fog away from the camera, so the descent reads as a
-   shaft rather than open water. Static: only ever composited. */
+   shaft rather than open water. Each is a canvas (ShaftWall in World.tsx):
+   the grid and its fade are drawn into it once, where they used to be a
+   background and a mask here, which the browser redrew over and over as the
+   camera moved. */
 .shaftWall {
-  /* width trimmed to exactly where the mask below already fades to fully
-     transparent (760px * 80% = 608px) - the old 152px past that point was
-     invisible dead space that still cost a full GPU layer to rasterize.
-     Cropping the box there and moving the mask's zero point out to the new
-     edge (100% of 608px = 608px) reproduces the identical fade curve pixel
-     for pixel, just without the wasted transparent tail. */
+  /* the wall ends exactly where its grid has faded to nothing; World.tsx
+     draws to the same size (WALL_W, WALL_H) */
   position: absolute; left: 0px; top: -800px; width: 608px; height: 4200px;
   transform-origin: 0% 50%;
-  background-image: linear-gradient(rgba(103,232,249,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(103,232,249,0.22) 1px, transparent 1px);
-  background-size: 120px 120px;
-  -webkit-mask-image: linear-gradient(to right, rgba(0,0,0,0.85), transparent);
-  mask-image: linear-gradient(to right, rgba(0,0,0,0.85), transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 900ms ease-out 900ms;
@@ -328,23 +323,6 @@
 }
 .mono.revealed .lbl { opacity: 1; transform: translateY(0); }
 
-.secwrap {
-  position: absolute; left: -370px; top: -270px; width: 740px; height: 540px;
-  transform-style: preserve-3d; backface-visibility: hidden; pointer-events: none;
-}
-/* opacity, translateY and pointer-events are all written per frame by the
-   descent from the camera's distance to this floor - no transition here */
-.sec {
-  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 14px;
-  padding: 8px 4px; overflow-y: auto; overscroll-behavior: contain;
-  opacity: 0; pointer-events: none;
-  background: radial-gradient(ellipse 75% 90% at 50% 40%, rgba(0,0,0,0.62), rgba(0,0,0,0) 82%);
-  will-change: opacity, transform;
-}
-/* short panels (education, certifications) use the full box height just for
-   centering rather than top-anchoring + scroll, so their title lines up with
-   the vertical middle of the monolith beside them instead of hugging the top */
-.sec.centered { justify-content: center; }
 .secTitle { margin: 0; font-size: clamp(32px, 6vw, 56px); font-weight: 700; letter-spacing: -0.02em; line-height: 1; text-shadow: 0 0 24px rgba(56,189,248,0.4); }
 .lead { margin: 0; font-size: 24px; font-weight: 600; color: #ffffff; }
 .secBody { margin: 0; font-size: 17px; color: #d4d4d8; line-height: 1.5; }
@@ -507,6 +485,8 @@
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(165,243,252,0.6);
   opacity: 0; transition: opacity 600ms ease 1800ms; pointer-events: none;
+  /* its figure changes on most frames of a glide: keep that layout inside its own box */
+  contain: layout;
 }
 .gauge span { color: #a5f3fc; margin-left: 10px; font-variant-numeric: tabular-nums; }
 .assembled .gauge { opacity: 1; }
@@ -518,8 +498,6 @@
    overlays tuck into the corners. Panels keep native touch scrolling; the
    world itself owns every other gesture (touch-action: none on the root). */
 @media (max-width: 767px) {
-  .secwrap { left: -46vw; top: -25vh; width: 92vw; height: 50vh; }
-  .sec { touch-action: pan-y; padding: 10px 6px; gap: 12px; }
   .secTitle { font-size: clamp(28px, 9vw, 40px); }
   .lead { font-size: 19px; }
   .secBody { font-size: 15px; }
@@ -531,4 +509,245 @@
   .floorDots { right: 12px; gap: 12px; }
   .gauge { left: 14px; bottom: 16px; font-size: 11px; }
   .hint { bottom: 16px; font-size: 10px; letter-spacing: 0.1em; padding: 0 70px 0 110px; }
+}
+
+/* ---------- below the overview ----------
+   The shaft and its monoliths belong to the overview. Every floor below it is
+   laid out flat over the backdrop: the floor's number and name top left, and
+   the section's content - open text on the two floors under the city, a
+   plate to the right from Certifications down, where the water has given way
+   to space (descentPath.ts) and the gauge reads the distance to the black
+   hole. State classes (.under, .inSpace, .nearHole, .insideHorizon, .travel,
+   .dip, .pastCity, .topStretch) are toggled on .hud straight from the
+   descent's frame callback. */
+
+/* The shaft going out. World.tsx puts .leaving on .stage as the camera
+   leaves the overview and writes --shaft (1 down to 0) every frame; each
+   piece fades on its own layer. Not one opacity on .stage: that makes the browser draw the whole 3D
+   world offscreen before fading it, which dropped frames on the crossing.
+   The walls and marks drop their entrance transition here so they track the
+   scroll instead of trailing it by their entrance delay. */
+.leaving .shaftWall, .leaving .depthMark { opacity: var(--shaft); transition: none; }
+.leaving .ring { opacity: var(--shaft); }
+.leaving .mono.revealed { opacity: calc(var(--fog) * var(--shaft)); }
+
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud .floorDots { pointer-events: auto; }
+/* past the city the scroll hint stays off (it would otherwise sit through
+   every paced crossing); down to Experience it is untouched, except on the
+   way between the overview and the first floor, which is paced too: there it
+   goes quickly, as soon as the move starts */
+.pastCity .hint { opacity: 0; }
+.topStretch .hint { opacity: 0; transition-duration: 200ms; }
+
+/* a jump across a stretch that keeps its own pace: the scene dips to this
+   and comes back at the destination. Sits over the canvas and the shaft,
+   under the label, plates, dots and gauge. */
+.dipCover {
+  position: absolute; inset: 0; background: #00030a; opacity: 0; pointer-events: none;
+  transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+/* going dark is quicker than the dip lasts (DIP_MS, descentPath.ts), so the
+   cover is fully closed before the view changes behind it */
+.dip .dipCover { opacity: 1; transition-duration: 240ms; }
+
+/* which floor this is: its number and its section's name, on one line.
+   Opacity and visibility are written per frame, so no transition; hidden
+   outright when faded, so its words leave with it. */
+.stageLabel {
+  position: absolute; left: max(28px, 5vw); top: clamp(88px, 15vh, 140px);
+  isolation: isolate; opacity: 0; visibility: hidden; pointer-events: none; will-change: opacity;
+}
+.stageLabel::before {
+  content: ""; position: absolute; inset: -22px -48px -22px -52px; z-index: -1;
+  background: radial-gradient(ellipse at 42% 50%, rgba(0,3,10,0.7), rgba(0,3,10,0.45) 45%, rgba(0,3,10,0) 72%);
+}
+/* near the bright disk the soft shade is not enough: a firm plate instead */
+.nearHole .stageLabel::before { inset: -10px -16px -10px -18px; background: rgba(3,9,16,0.9); border-left: 2px solid #67e8f9; }
+.stageNum {
+  margin: 0; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px; line-height: normal; letter-spacing: 0.14em; text-transform: uppercase; color: #67e8f9; white-space: pre;
+}
+
+/* the section's content, on a plate. Opacity, lift, visibility and
+   pointer-events are written per frame from the camera's distance to its
+   floor. No backdrop-filter, for the same reason as everywhere else here.
+   The corner ticks are backgrounds so they stay put when the plate scrolls. */
+.plate {
+  position: absolute; right: max(104px, 10vw); top: 50%; width: min(600px, 46vw); max-height: calc(100% - 170px);
+  display: flex; flex-direction: column; gap: 14px;
+  overflow: auto; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 28px 30px 30px; border: 1px solid rgba(103,232,249,0.28); border-radius: 3px;
+  background:
+    linear-gradient(#67e8f9, #67e8f9) left top / 12px 1px no-repeat,
+    linear-gradient(#67e8f9, #67e8f9) left top / 1px 12px no-repeat,
+    linear-gradient(#67e8f9, #67e8f9) right bottom / 12px 1px no-repeat,
+    linear-gradient(#67e8f9, #67e8f9) right bottom / 1px 12px no-repeat,
+    rgba(3,9,16,0.9);
+  transform: translateY(-50%);
+  opacity: 0; visibility: hidden; pointer-events: none; will-change: opacity, transform;
+  color-scheme: dark; scrollbar-width: thin; scrollbar-color: rgba(103,232,249,0.35) transparent;
+}
+.plateFirm { background-color: rgba(3,9,16,0.94); }
+
+/* The two floors down in the structure under the city (Education and
+   Experience) have no plate: the section's words sit straight on the scene,
+   top left and large, the way a title sits on a film still. The same element
+   and the same per-frame fade as the plates; only its box and its type
+   change. Each line trails in a little behind the one above it: --o is the
+   floor's fade (0 to 1, written per frame), and each child rides it by its
+   own distance. */
+.plate.open {
+  right: auto; left: max(28px, 5vw); top: clamp(132px, 22vh, 200px); width: min(640px, 52vw);
+  max-height: calc(100% - clamp(132px, 22vh, 200px) - 92px);
+  gap: 18px; padding: 0 14px 10px 0; border: 0; border-radius: 0; background: none;
+}
+.open > * { transform: translateY(calc((1 - var(--o, 0)) * var(--rise, 8px))); will-change: transform; }
+.open > *:nth-child(2) { --rise: 14px; }
+.open > *:nth-child(3) { --rise: 20px; }
+.open > *:nth-child(n + 4) { --rise: 26px; }
+.plate.open .secTitle {
+  font-size: clamp(46px, 5.6vw, 84px); font-weight: 400; letter-spacing: -0.035em; line-height: 0.98;
+  color: #f3f7f8; text-shadow: none;
+}
+/* The words come up the way a title does on film: each line is uncovered from its left end to its right, the
+   title first and the lines under it in turn, and what is not words (the tags, the link, the rail) fades in
+   around them. A soft-edged mask slides off each line. .arrived sets it going: World.tsx puts that on the
+   floor's text as the camera settles on the floor and takes it off once the floor is out of sight, so it
+   plays again on every arrival. */
+.plate.open .secTitle, .plate.open .lead, .plate.open .secBody {
+  -webkit-mask-image: linear-gradient(90deg, #000 42%, transparent 52%); mask-image: linear-gradient(90deg, #000 42%, transparent 52%);
+  -webkit-mask-size: 240% 100%; mask-size: 240% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: 100% 0; mask-position: 100% 0;
+}
+.plate.open.arrived .secTitle, .plate.open.arrived .lead, .plate.open.arrived .secBody {
+  -webkit-mask-position: 0 0; mask-position: 0 0;
+  transition: -webkit-mask-position var(--sweep) linear var(--wait), mask-position var(--sweep) linear var(--wait);
+}
+/* the mask stops at the box: room under the title for the tails of its letters, taken back from the gap below */
+.plate.open .secTitle { --sweep: 450ms; --wait: 80ms; padding-bottom: 0.14em; margin-bottom: -0.14em; }
+.plate.open .lead { --sweep: 500ms; --wait: 420ms; }
+.plate.open .secBody { --sweep: 800ms; --wait: 760ms; }
+.plate.open .pills, .plate.open .rail > a, .plate.open .rail::before, .plate.open .railNode, .plate.open .railNodeNext { opacity: 0; }
+.plate.open.arrived .pills, .plate.open.arrived .rail > a { opacity: 1; transition: opacity 500ms ease 1250ms; }
+.plate.open.arrived .rail::before, .plate.open.arrived .railNode, .plate.open.arrived .railNodeNext { opacity: 1; transition: opacity 500ms ease 300ms; }
+/* two tones, one voice: the line that names the thing in white, what is said about it in grey */
+.plate.open .lead { font-size: clamp(20px, 1.95vw, 28px); font-weight: 500; letter-spacing: -0.012em; line-height: 1.22; color: #ffffff; }
+.plate.open .secBody { max-width: 54ch; font-size: clamp(16px, 1.4vw, 20px); line-height: 1.5; color: rgba(214,231,234,0.74); }
+.plate.open .pill { border-color: rgba(214,231,234,0.34); background: rgba(4,20,26,0.42); color: #e6f1f2; }
+.plate.open .rail { gap: 16px; }
+/* what keeps those words readable over the steel: the scene's own left side, taken down a little. On .hud so it
+   neither scrolls with the text nor is cut by its box. */
+.underShade {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, rgba(3,16,21,0.66), rgba(3,16,21,0.42) 34%, rgba(3,16,21,0) 66%);
+  transition: opacity 500ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+.under .underShade { opacity: 1; }
+/* down there that shade does the label's work too: its own patch would only be a smudge on the scene */
+.under .stageLabel::before { opacity: 0; }
+/* the open text has no box to hang a scroll bar on: when it does have to scroll, the bar is barely there */
+.plate.open { scrollbar-color: rgba(214,231,234,0.22) transparent; }
+/* a short window (a phone on its side): everything a step smaller and a little higher, so it all still fits */
+@media (max-height: 520px) and (min-width: 768px) {
+  .plate.open { top: 114px; max-height: calc(100% - 114px - 52px); gap: 10px; width: min(560px, 62vw); }
+  .plate.open .secTitle { font-size: 36px; }
+  .plate.open .lead { font-size: 18px; }
+  .plate.open .secBody { font-size: 15px; line-height: 1.42; }
+  .plate.open .rail { gap: 10px; }
+}
+/* the same content as the shaft's panels, in a narrower box: one step down in size */
+.plate .secTitle { font-size: clamp(34px, 3.6vw, 48px); }
+.plate .lead { font-size: 18px; }
+.plate .secBody { font-size: 16px; }
+.plate .proj { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* the gauge out here: a label over a large figure, on its own plate. It
+   takes over from the depth readout once the water is gone. */
+/* whichever of the two readouts is faded out is hidden outright once its
+   fade ends (visibility switches after the 300ms), so only the one on screen
+   is read out */
+.gaugeDepth { transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1), visibility 0s linear 0s; }
+.inSpace .gaugeDepth { opacity: 0; visibility: hidden; transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1), visibility 0s linear 300ms; }
+.holeGauge {
+  position: absolute; left: max(28px, 5vw); bottom: max(28px, env(safe-area-inset-bottom, 0px)); z-index: 15;
+  display: grid; gap: 4px; padding: 8px 14px; pointer-events: none; contain: layout;
+  background: rgba(3,9,16,0.72); border-left: 2px solid #67e8f9;
+  opacity: 0; visibility: hidden;
+  transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1), background-color 300ms cubic-bezier(0.4, 0, 0.1, 1), border-color 300ms cubic-bezier(0.4, 0, 0.1, 1), visibility 0s linear 300ms;
+}
+.inSpace .holeGauge {
+  opacity: 1; visibility: visible;
+  transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1), background-color 300ms cubic-bezier(0.4, 0, 0.1, 1), border-color 300ms cubic-bezier(0.4, 0, 0.1, 1), visibility 0s linear 0s;
+}
+.nearHole .holeGauge { background: rgba(3,9,16,0.9); }
+.insideHorizon .holeGauge { border-left-color: #bfe3ff; }
+.holeGaugeLabel {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #b4b4bc;
+}
+.holeGaugeValue {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: clamp(22px, 2.4vw, 32px); letter-spacing: 0.04em; color: #ffffff; font-variant-numeric: tabular-nums;
+}
+
+/* the dots past the water take the colour of what is on screen there, but
+   only once the camera is out there: on the city floors every dot looks as
+   it always has. The border colour eases over, both ways. */
+.dotTinted { transition: transform 250ms ease, background 250ms ease, box-shadow 250ms ease, border-color 400ms ease; }
+.inSpace .dotTinted { border-color: var(--c); }
+.inSpace .dotTinted:hover { background: color-mix(in srgb, var(--c) 40%, transparent); }
+.inSpace .dotTinted.dotActive { background: var(--c); box-shadow: 0 0 12px var(--c); }
+/* between floors out in space the dots step back, and return at rest */
+.inSpace .floorDots { transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1) 150ms; }
+.travel .floorDots { opacity: 0; transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1); }
+.travel .floorDots:focus-within { opacity: 1; }
+/* inside the hole the walls of the way through are lit all the way to the edge of the screen, right where the dots are: they get a dark
+   plate of their own there, like the gauge's */
+.floorDots::before {
+  content: ""; position: absolute; inset: -14px -11px; z-index: -1; pointer-events: none;
+  background: rgba(3,9,16,0.72); opacity: 0; transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1);
+}
+.insideHorizon .floorDots::before { opacity: 1; }
+
+@media (max-width: 767px) {
+  .stageLabel { top: 78px; left: 20px; }
+  /* the open text keeps the top of a phone too, under the floor's label; the scene has the rest */
+  .plate.open {
+    left: 20px; right: 40px; width: auto; top: 112px; bottom: auto; max-height: calc(100% - 112px - 76px);
+    gap: 14px; padding: 0 10px 8px 0;
+  }
+  .plate.open .secTitle { font-size: clamp(40px, 12.5vw, 58px); }
+  .plate.open .lead { font-size: 20px; }
+  .plate.open .secBody { font-size: 16px; }
+  .underShade { background: linear-gradient(180deg, rgba(3,16,21,0.7), rgba(3,16,21,0.46) 42%, rgba(3,16,21,0) 74%); }
+  .plate {
+    right: 16px; left: 16px; width: auto; top: auto; bottom: 96px; max-height: 44vh;
+    padding: 20px 20px 22px; transform: none; touch-action: pan-y;
+  }
+  .holeGauge { left: 14px; bottom: 16px; }
+  /* the plate takes the lower half of a phone, where the dots sit in the
+     shaft: out here they ride up beside the stage label instead (its width
+     leaves them the strip). Same entrance fade as the base rule, plus the
+     slide between the two places. */
+  .hud .floorDots {
+    transition: opacity 600ms ease 1800ms, top 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hud.inSpace .floorDots {
+    top: 72px; transform: translateY(0);
+    transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1) 150ms, top 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hud.travel .floorDots { transition: opacity 300ms cubic-bezier(0.4, 0, 0.1, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* the open text is simply there: no sweep, no lift, nothing held back */
+  .plate.open .secTitle, .plate.open .lead, .plate.open .secBody { -webkit-mask-image: none; mask-image: none; }
+  .plate.open .pills, .plate.open .rail > a, .plate.open .rail::before, .plate.open .railNode, .plate.open .railNodeNext { opacity: 1; transition: none; }
+  .open > * { transform: none; }
+  .dipCover, .dip .dipCover, .underShade, .gaugeDepth, .inSpace .gaugeDepth, .holeGauge, .inSpace .holeGauge, .hud.inSpace .floorDots, .hud.travel .floorDots, .floorDots::before { transition: none; }
+}
+/* phones under reduced motion: keep the entrance fade, drop the slide */
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .hud .floorDots { transition: opacity 600ms ease 1800ms; }
 }

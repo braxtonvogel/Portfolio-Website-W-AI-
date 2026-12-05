@@ -3,6 +3,7 @@ import GlyphRain from "@/components/GlyphRain";
 import Link from "next/link";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import Image from "next/image";
+import CertParts from "@/components/CertParts";
 import { certifications } from "@/lib/certifications";
 import { SITE_NAV_BRAND, SITE_NAV_PINNED, siteNavItems } from "@/lib/siteNav";
 
@@ -29,13 +30,17 @@ export default function CertificationsPage() {
               className="border rounded-xl overflow-hidden flex flex-col bg-white/80 dark:bg-black/70 border-zinc-200 dark:border-zinc-800"
             >
               <div className="relative w-full aspect-[4/3] bg-zinc-100 dark:bg-zinc-900">
-                <Image
-                  src={cert.image}
-                  alt={cert.title}
-                  fill
-                  sizes="(min-width: 640px) 384px, 100vw"
-                  className="object-cover"
-                />
+                {cert.image ? (
+                  <Image
+                    src={cert.image}
+                    alt={cert.title}
+                    fill
+                    sizes="(min-width: 640px) 384px, 100vw"
+                    className="object-cover"
+                  />
+                ) : (
+                  <CertParts cert={cert} variant="panel" />
+                )}
               </div>
 
               <div className="p-6 flex flex-col flex-1">
@@ -46,7 +51,7 @@ export default function CertificationsPage() {
                     <div className="relative h-24 w-24 sm:h-28 sm:w-28 flex-shrink-0 rounded-md overflow-hidden shadow-sm">
                       <Image
                         src={cert.badge}
-                        alt={`${cert.title} badge`}
+                        alt={cert.badgeAlt ?? `${cert.title} badge`}
                         fill
                         sizes="112px"
                         className="object-contain"

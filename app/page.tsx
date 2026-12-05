@@ -34,6 +34,8 @@ export default function Home() {
   const [tilt, setTilt] = useState("rotateY(0deg) rotateX(0deg)");
   const [booting, setBooting] = useState(false);
   const [worldStart, setWorldStart] = useState(false);
+  // between two floors out in space the nav's links step back with the floor dots (see World)
+  const [travel, setTravel] = useState(false);
   const bootDoneRef = useRef<() => void>(() => {});
   const worldRef = useRef<WorldHandle>(null);
 
@@ -242,7 +244,7 @@ export default function Home() {
       {/* Always mounted so visitors can skip the intro and jump to any floor
        * before diving. onGo already routes welcome clicks through dive(section),
        * which mounts the world and lands on that floor once boot finishes. */}
-      <Nav active={active} onHome={goHome} onGo={go} />
+      <Nav active={active} quiet={travel && view === "space"} onHome={goHome} onGo={go} />
 
       {view === "welcome" && (
         <Welcome
@@ -267,6 +269,7 @@ export default function Home() {
           onFloorChange={onFloorChange}
           onTilt={onTilt}
           onReady={handleReady}
+          onTravel={setTravel}
         />
       )}
 

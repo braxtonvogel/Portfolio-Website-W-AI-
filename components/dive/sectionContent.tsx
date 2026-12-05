@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import CertParts from "@/components/CertParts";
 import styles from "./dive.module.css";
 import { certifications } from "@/lib/certifications";
 import { growthNotes } from "@/lib/growthNotes";
@@ -149,11 +150,15 @@ export function getSectionContent(section: Section, renderPdf: boolean): React.R
         <>
           <h2 className={styles.secTitle}>Certifications</h2>
           <div className={styles.pills}>
-            {certifications.map((c) => (
-              <span key={c.slug} className={styles.pill}>
-                {c.title}
-              </span>
-            ))}
+            {certifications.map((c) =>
+              c.showParts ? (
+                <CertParts key={c.slug} cert={c} variant="capsule" />
+              ) : (
+                <span key={c.slug} className={styles.pill}>
+                  {c.title}
+                </span>
+              )
+            )}
           </div>
           <ViewTransitionLink href="/certifications" className="text-white underline text-lg">
             View all certifications &rarr;
