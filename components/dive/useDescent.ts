@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState, type RefObject } from "react";
+import { DIP_MS, FLOOR_FOCUS, paceCap, skipsPacedStretch, stopAtPaced } from "./descentPath";
 
 type Callbacks = {
-  onFrame: (depth: number) => void;
+  /** `jumped` is true for the one frame where the depth was set outright (see jumpTo) rather than glided to. */
+  onFrame: (depth: number, jumped: boolean) => void;
   onFloorChange: (floor: number | null) => void;
+  /** The view should dip to black (true) or come back (false) around a jump. */
+  onDip?: (on: boolean) => void;
 };
 
 /**
@@ -25,6 +29,7 @@ class DescentEngine {
   raf = 0;
   lastTick = 0;
   snapTimer: ReturnType<typeof setTimeout> | null = null;
+  dipTimer: ReturnType<typeof setTimeout> | null = null;
   reducedMotion = false;
   callbacks: Callbacks = { onFrame: () => {}, onFloorChange: () => {} };
 
@@ -41,17 +46,17 @@ class DescentEngine {
     this.min = opts.min;
     this.max = opts.max;
     this.reducedMotion = opts.reducedMotion;
-    this.callbacks = { onFrame: opts.onFrame, onFloorChange: opts.onFloorChange };
+    this.callbacks = { onFrame: opts.onFrame, onFloorChange: opts.onFloorChange, onDip: opts.onDip };
   }
 
   clamp(v: number) {
     return Math.min(this.max, Math.max(this.min, v));
   }
 
-  report(d: number) {
-    this.callbacks.onFrame(d);
+  report(d: number, jumped = false) {
+    this.callbacks.onFrame(d, jumped);
     const near = Math.round(d);
-    const next = near >= 0 && Math.abs(d - near) < 0.35 ? near : null;
+    const next = near >= 0 && Math.abs(d - near) < FLOOR_FOCUS ? near : null;
     if (next !== this.floor) {
       this.floor = next;
       this.callbacks.onFloorChange(next);
@@ -70,7 +75,13 @@ class DescentEngine {
       return;
     }
     // frame-rate independent exponential ease toward the target
-    this.depth += gap * (1 - Math.exp(-dt * 7.5));
+    let step = gap * (1 - Math.exp(-dt * 7.5));
+    // four stretches keep their own pace however hard the scroll (see
+    // descentPath.ts); everywhere else the ease runs free, as it always has,
+    // except that a free step stops at the door of a paced stretch
+    const cap = paceCap(this.depth, step, this.target);
+    step = cap ? Math.min(cap * dt, Math.max(-cap * dt, step)) : stopAtPaced(this.depth, step);
+    this.depth += step;
     this.report(this.depth);
     this.raf = requestAnimationFrame(this.tick);
   };
@@ -87,10 +98,43 @@ class DescentEngine {
 
   goTo(f: number) {
     const t = this.clamp(Math.round(f));
+    this.clearSnap();
+    this.clearDip();
+    // more than one floor away, across a stretch that keeps its own pace:
+    // don't play it, dip to black and come back at the destination
+    if (!this.reducedMotion && Math.abs(t - this.restFloor) > 1 && skipsPacedStretch(this.depth, t)) {
+      this.jumpTo(t);
+      return;
+    }
     this.target = t;
     this.restFloor = t;
-    this.clearSnap();
     this.kick();
+  }
+
+  jumpTo(t: number) {
+    // settle on the nearest floor while the view goes dark...
+    const here = this.clamp(Math.round(this.depth));
+    this.target = here;
+    this.restFloor = here;
+    this.kick();
+    this.callbacks.onDip?.(true);
+    this.dipTimer = setTimeout(() => {
+      this.dipTimer = null;
+      // ...then reappear at the destination, with nothing left to glide
+      this.depth = t;
+      this.target = t;
+      this.restFloor = t;
+      this.clearSnap();
+      this.report(t, true);
+      this.callbacks.onDip?.(false);
+    }, DIP_MS);
+  }
+
+  clearDip() {
+    if (!this.dipTimer) return;
+    clearTimeout(this.dipTimer);
+    this.dipTimer = null;
+    this.callbacks.onDip?.(false);
   }
 
   clearSnap() {
@@ -126,6 +170,8 @@ class DescentEngine {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.clearSnap();
+    if (this.dipTimer) clearTimeout(this.dipTimer);
+    this.dipTimer = null;
   }
 }
 
@@ -153,6 +199,7 @@ export function useDescent({
   reducedMotion,
   onFrame,
   onFloorChange,
+  onDip,
 }: {
   containerRef: RefObject<HTMLElement | null>;
   enabled: boolean;
@@ -164,8 +211,8 @@ export function useDescent({
 
   // latest callbacks / flags, without restarting anything
   useEffect(() => {
-    engine.configure({ min, max, reducedMotion, onFrame, onFloorChange });
-  }, [engine, onFrame, onFloorChange, reducedMotion, min, max]);
+    engine.configure({ min, max, reducedMotion, onFrame, onFloorChange, onDip });
+  }, [engine, onFrame, onFloorChange, onDip, reducedMotion, min, max]);
 
   // initial pose, before any input
   useEffect(() => {

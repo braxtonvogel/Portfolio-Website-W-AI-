@@ -38,12 +38,15 @@ export default function Navbar({
   pinned,
   brand,
   variant = "auto",
+  quiet = false,
 }: {
   items: NavItem[];
   /** Rendered right after the brand, never part of the scrollable/paged row. */
   pinned?: NavItem;
   brand?: { label: string; href?: string; onClick?: () => void };
   variant?: "dark" | "auto";
+  /** Fades the links (not the brand) out of the way. They stay focusable, and come back on focus. */
+  quiet?: boolean;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const activeIndex = items.findIndex((i) => i.active);
@@ -116,7 +119,7 @@ export default function Navbar({
     );
 
   return (
-    <nav aria-label="Primary" className={`${styles.bar} ${variant === "dark" ? styles.dark : styles.auto}`}>
+    <nav aria-label="Primary" className={`${styles.bar} ${variant === "dark" ? styles.dark : styles.auto} ${quiet ? styles.quiet : ""}`}>
       <div className={styles.inner}>
         {brand &&
           (brand.href ? (

@@ -40,21 +40,15 @@ const OVERVIEW_MOBILE = { y: 40, z: -560, rx: -18 };
 const DOLLY = 140;
 
 /**
- * Placements come in two compositions. Desktop: monolith left of center, its
- * panel to the right, both pushed back to FOCUS_Z. Phone: everything on the
- * center line at z=0 (so the panel can be sized in viewport units 1:1) -
- * a smaller monolith up top with its panel below it.
+ * Placements come in two compositions. Desktop: monolith left of center,
+ * pushed back to FOCUS_Z. Phone: everything on the center line at z=0, with
+ * a smaller monolith. (The sections' content is not in the shaft: World.tsx
+ * lays it out flat over the backdrop.)
  */
 export function monoPlace(i: number, mobile = false): string {
   return mobile
     ? `translate3d(0px, ${i * pitch(true) - 150}px, 0px) scale(0.6)`
     : `translate3d(${MONO_X}px, ${i * FLOOR_PITCH + 70}px, ${FOCUS_Z}px)`;
-}
-
-export function panelPlace(i: number, mobile = false): string {
-  return mobile
-    ? `translate3d(0px, ${i * pitch(true) + 175}px, 0px)`
-    : `translate3d(${PANEL_X}px, ${i * FLOOR_PITCH}px, ${FOCUS_Z}px) rotateY(-6deg)`;
 }
 
 /** The landing ring under each monolith, on the floor line. */

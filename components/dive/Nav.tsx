@@ -10,10 +10,13 @@ import { SECTION_LABELS, SECTION_ORDER, type Section } from "./sections";
  * site Navbar. */
 export default function Nav({
   active,
+  quiet = false,
   onHome,
   onGo,
 }: {
   active: Section | null;
+  /** Fades the links out while the camera travels between floors in space. */
+  quiet?: boolean;
   onHome: () => void;
   onGo: (section: Section) => void;
 }) {
@@ -25,6 +28,7 @@ export default function Nav({
   return (
     <Navbar
       variant="dark"
+      quiet={quiet}
       brand={{ label: "Braxton Vogel", onClick: onHome }}
       pinned={{ label: "Home", onClick: onHome }}
       items={items}

@@ -21,6 +21,11 @@ export function depthDist(depth: number) {
   return 60 + depth * 120;
 }
 export const MOTE_DEPTH = 110;
+/** World units between the levels of the steel structure under the city (see buildRig): the camera rests one level
+ * down at Education and two at Experience. */
+export const RIG_LEVEL = 40;
+/** How many specks of silt hang in the water among that structure. */
+const SILT_COUNT = 440;
 
 export function halfHeightAt(dist: number) {
   return dist * TAN_HALF;
@@ -73,6 +78,11 @@ const C_GLASS = hex("#071a21");
 const C_GLASS_LIT = hex("#3a7d88");
 const C_WINDOW_LIT = hex("#2e6873");
 const C_LOBBY_LIT = hex("#56a0ab");
+// the structure under the city: darker than anything above it, since the camera is right in among it
+const C_RIG = hex("#262c2e");
+const C_RIG_DECK = hex("#2a3133");
+const C_RIG_FAR = hex("#17373d");
+const C_RIG_LAMP = hex("#9fe9f2");
 
 type Box = {
   x1: number;
@@ -92,6 +102,8 @@ export type SceneData = {
     rel: Float32Array;
     timing: Float32Array;
     emissive: Float32Array;
+    /** 1 on the structure under the city, 0 on the city itself: the two are revealed, fogged and faded differently. */
+    rig: Float32Array;
     // Uint16 when every index fits (the city mesh always does - see the
     // buildScene() emission below); halves the index buffer's GPU memory
     // and fetch bandwidth. three.js reads the typed array's own type to
@@ -100,6 +112,9 @@ export type SceneData = {
   };
   lights: { position: Float32Array; timing: Float32Array; phase: Float32Array };
   motes: { norm: Float32Array; a: Float32Array; b: Float32Array };
+  /** The dark silt hanging in the water among the structure under the city. base: where across the view it sits
+   * (0 to 1), its height and its distance; kind: its size, how fast it rises, its phase and how dark it is. */
+  silt: { base: Float32Array; kind: Float32Array };
 };
 
 type V3 = [number, number, number];
@@ -111,9 +126,11 @@ class MeshEmitter {
   rel: number[] = [];
   tim: number[] = [];
   emi: number[] = [];
+  rg: number[] = [];
   idx: number[] = [];
   n = 0;
   // per-structure context
+  rig = 0;
   timing: [number, number] = [0, 1];
   yBottom = 0;
   yTop = 1;
@@ -137,6 +154,7 @@ class MeshEmitter {
       this.rel.push(Math.min(1, Math.max(0, (p[1] - this.yBottom) / span)));
       this.tim.push(this.timing[0], this.timing[1]);
       this.emi.push(emissive);
+      this.rg.push(this.rig);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     this.n += 4;
@@ -148,6 +166,38 @@ class MeshEmitter {
     this.face([[x0, y1, zFront], [x1, y1, zFront], [x1, y1, zBack], [x0, y1, zBack]], [0, 1, 0], top, emissive);
     this.face([[x0, y0, zBack], [x0, y0, zFront], [x0, y1, zFront], [x0, y1, zBack]], [-1, 0, 0], side, emissive);
     this.face([[x1, y0, zFront], [x1, y0, zBack], [x1, y1, zBack], [x1, y1, zFront]], [1, 0, 0], side, emissive);
+  }
+
+  /**
+   * A box beam from a to b, w across and h tall in cross-section (across is level and tall is upright wherever the
+   * beam is not itself near vertical). The four long faces, plus the two ends when `caps`.
+   */
+  beam(a: V3, b: V3, w: number, h: number, color: RGB, caps = false, emissive = 0) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      dz = b[2] - a[2];
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-6) return;
+    const d: V3 = [dx / L, dy / L, dz / L];
+    const ref: V3 = Math.abs(d[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
+    let r: V3 = [d[1] * ref[2] - d[2] * ref[1], d[2] * ref[0] - d[0] * ref[2], d[0] * ref[1] - d[1] * ref[0]];
+    const rl = Math.hypot(r[0], r[1], r[2]);
+    r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    const u: V3 = [r[1] * d[2] - r[2] * d[1], r[2] * d[0] - r[0] * d[2], r[0] * d[1] - r[1] * d[0]];
+    const at = (p: V3, sr: number, su: number): V3 => [
+      p[0] + r[0] * w * 0.5 * sr + u[0] * h * 0.5 * su,
+      p[1] + r[1] * w * 0.5 * sr + u[1] * h * 0.5 * su,
+      p[2] + r[2] * w * 0.5 * sr + u[2] * h * 0.5 * su,
+    ];
+    const neg = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+    this.face([at(a, 1, -1), at(b, 1, -1), at(b, 1, 1), at(a, 1, 1)], r, color, emissive);
+    this.face([at(a, -1, -1), at(b, -1, -1), at(b, -1, 1), at(a, -1, 1)], neg(r), color, emissive);
+    this.face([at(a, -1, 1), at(b, -1, 1), at(b, 1, 1), at(a, 1, 1)], u, color, emissive);
+    this.face([at(a, -1, -1), at(b, -1, -1), at(b, 1, -1), at(a, 1, -1)], neg(u), color, emissive);
+    if (caps) {
+      this.face([at(a, -1, -1), at(a, 1, -1), at(a, 1, 1), at(a, -1, 1)], neg(d), color, emissive);
+      this.face([at(b, -1, -1), at(b, 1, -1), at(b, 1, 1), at(b, -1, 1)], d, color, emissive);
+    }
   }
 
   /** Flat front-facing quad at depth z (mullions, panes, truss bars). */
@@ -165,6 +215,225 @@ class MeshEmitter {
       ny = (dx / L) * (w / 2);
     this.face([[ax + nx, ay + ny, z], [bx + nx, by + ny, z], [bx - nx, by - ny, z], [ax - nx, ay - ny, z]], [0, 0, 1], color);
   }
+}
+
+/**
+ * The steel structure under the city: what the camera descends into from the overview. Education is one level down
+ * (the camera at y = -RIG_LEVEL), Experience two. One connected rig, so the trip between the two floors is a ride
+ * down past it: a lattice tower close by on the left that runs past both levels, a railed platform on two braced
+ * columns at Education's level, a catwalk with a ladder and a run of pipes at Experience's, a far tower with a
+ * gantry, and a wall of trusses lost in the haze behind everything.
+ *
+ * Each piece is placed by where it should sit in the frame (as a share of the view's half-width at its distance),
+ * so a phone's upright frame gets the same composition, not a slice of the desktop one.
+ *
+ * It takes no part in the city's timed build-in (the shader holds it whole and ignores its `timing`): it is hidden
+ * entirely up at the overview and comes out of the haze on the way down, nearest steel first (uRigIn in
+ * backdropRenderer.ts). `part` only sets the span each piece's height is measured against, which is what orders
+ * the burn-off on the way out to space (top first).
+ */
+function buildRig(em: MeshEmitter, aspect: number) {
+  em.rig = 1;
+  const portrait = aspect < 1;
+  const hw = (D: number) => TAN_HALF * D * aspect;
+  const yE = -RIG_LEVEL,
+    yX = -2 * RIG_LEVEL;
+  const TOP = 16,
+    BOT = -150;
+  const part = (top: number, bot: number) => {
+    em.yTop = top;
+    em.yBottom = bot;
+  };
+
+  // a square lattice tower: four legs, a ring of struts every bay, and one diagonal across each face of each bay,
+  // alternating so they zig-zag
+  function tower(x0: number, x1: number, zF: number, zB: number, top: number, bot: number, leg: number, bay: number) {
+    for (const x of [x0, x1]) for (const z of [zF, zB]) em.beam([x, bot, z], [x, top, z], leg, leg, C_RIG);
+    const st = leg * 0.62,
+      dg = leg * 0.5;
+    let flip = 0;
+    for (let y = top; y > bot; y -= bay, flip ^= 1) {
+      const yb = Math.max(bot, y - bay);
+      em.beam([x0, y, zF], [x1, y, zF], st, st, C_RIG);
+      em.beam([x0, y, zB], [x1, y, zB], st, st, C_RIG);
+      em.beam([x0, y, zF], [x0, y, zB], st, st, C_RIG);
+      em.beam([x1, y, zF], [x1, y, zB], st, st, C_RIG);
+      const [xa, xb] = flip ? [x0, x1] : [x1, x0];
+      em.beam([xa, y, zF], [xb, yb, zF], dg, dg, C_RIG);
+      em.beam([xb, y, zB], [xa, yb, zB], dg, dg, C_RIG);
+      const [za, zb] = flip ? [zF, zB] : [zB, zF];
+      em.beam([x0, y, za], [x0, yb, zb], dg, dg, C_RIG);
+      em.beam([x1, y, zb], [x1, yb, za], dg, dg, C_RIG);
+    }
+  }
+
+  // a handrail along x on the line (y, z): posts, a top rail, a mid rail, a toe board, and (on the side facing the
+  // camera) a screen of thin uprights between the posts
+  function railing(xa: number, xb: number, y: number, z: number, screen: boolean) {
+    const H = 4.4;
+    const n = Math.max(1, Math.round((xb - xa) / 5.5));
+    for (let i = 0; i <= n; i++) {
+      const x = xa + ((xb - xa) * i) / n;
+      em.beam([x, y, z], [x, y + H, z], 0.4, 0.4, C_RIG);
+    }
+    em.beam([xa, y + H, z], [xb, y + H, z], 0.45, 0.45, C_RIG);
+    em.beam([xa, y + H * 0.5, z], [xb, y + H * 0.5, z], 0.28, 0.28, C_RIG);
+    em.beam([xa, y + 0.35, z], [xb, y + 0.35, z], 0.2, 0.6, C_RIG);
+    if (screen) for (let x = xa + 1.1; x < xb - 0.3; x += 1.1) em.flat(x - 0.075, x + 0.075, y + 0.6, y + H, z, C_RIG);
+  }
+
+  // an eight-sided pipe along x; the half facing away from the camera is never seen, so it is left out
+  function pipe(xa: number, xb: number, y: number, z: number, r: number, color: RGB) {
+    for (let i = 0; i < 8; i++) {
+      const a0 = (i / 8) * TAU,
+        a1 = ((i + 1) / 8) * TAU,
+        am = (a0 + a1) / 2;
+      if (Math.cos(am) < -0.4) continue;
+      const p0: V3 = [xa, y + Math.sin(a0) * r, z + Math.cos(a0) * r],
+        p1: V3 = [xb, y + Math.sin(a0) * r, z + Math.cos(a0) * r],
+        p2: V3 = [xb, y + Math.sin(a1) * r, z + Math.cos(a1) * r],
+        p3: V3 = [xa, y + Math.sin(a1) * r, z + Math.cos(a1) * r];
+      em.face([p0, p1, p2, p3], [0, Math.sin(am), Math.cos(am)], color);
+    }
+  }
+
+  // ---------- the near tower, left: runs past both levels ----------
+  {
+    const w = portrait ? 7 : 10.5;
+    const x1 = -0.78 * hw(28),
+      x0 = x1 - w;
+    part(TOP, BOT);
+    tower(x0, x1, -28, -28 - w, TOP, BOT, portrait ? 1.0 : 1.3, portrait ? 7.5 : 9.5);
+  }
+
+  // ---------- Education's level: a railed platform on two braced columns ----------
+  {
+    const D = 66,
+      zF = -58,
+      zB = -74,
+      zM = (zF + zB) / 2;
+    const yd = yE - 6.5;
+    const xl = (portrait ? -0.35 : -0.07) * hw(D),
+      xr = 1.25 * hw(-zB) + 8;
+    part(yd + 5, BOT);
+    // the deck, the beams along its two edges, and the joists under it
+    em.beam([xl, yd - 0.55, zM], [xr, yd - 0.55, zM], zF - zB, 1.1, C_RIG_DECK, true);
+    em.beam([xl, yd - 2.0, zF + 0.4], [xr, yd - 2.0, zF + 0.4], 0.7, 2.0, C_RIG, true);
+    em.beam([xl, yd - 2.0, zB - 0.4], [xr, yd - 2.0, zB - 0.4], 0.7, 2.0, C_RIG, true);
+    for (let x = xl + 3; x < xr; x += 6) em.beam([x, yd - 1.7, zF], [x, yd - 1.7, zB], 0.5, 1.2, C_RIG);
+    railing(xl, xr, yd, zF + 0.3, true);
+    railing(xl, xr, yd, zB - 0.3, false);
+    // the rail across its open end
+    em.beam([xl, yd + 4.4, zF + 0.3], [xl, yd + 4.4, zB - 0.3], 0.45, 0.45, C_RIG);
+    em.beam([xl, yd + 2.2, zF + 0.3], [xl, yd + 2.2, zB - 0.3], 0.28, 0.28, C_RIG);
+    // the two columns that carry it, cross-braced all the way down
+    const c1 = xl + 6,
+      c2 = Math.min(xr - 6, xl + (portrait ? 15 : 31));
+    for (const x of [c1, c2]) em.beam([x, BOT, -D], [x, yd - 1.1, -D], 2.2, 2.2, C_RIG);
+    for (let y = yd - 3; y > BOT; y -= 17) {
+      em.beam([c1, y, -D], [c2, y, -D], 1.0, 1.0, C_RIG);
+      em.beam([c1, y, -D], [c2, y - 17, -D], 0.85, 0.85, C_RIG);
+      em.beam([c2, y, -D], [c1, y - 17, -D], 0.85, 0.85, C_RIG);
+    }
+    // two work lights under the deck's near edge
+    for (const x of [c1 + 4, c2 - 4]) em.beam([x, yd - 3.3, zF + 0.6], [x + 2.2, yd - 3.3, zF + 0.6], 0.5, 0.32, C_RIG_LAMP, true, 1);
+  }
+
+  // ---------- the far tower, right, with a gantry running left from its head ----------
+  {
+    const D = 122,
+      w = 15;
+    const x0 = (portrait ? 0.2 : 0.5) * hw(D),
+      x1 = x0 + w,
+      top = yE + 26,
+      bot = BOT - 40;
+    part(top, bot);
+    tower(x0, x1, -D, -D - w, top, bot, 1.7, 13);
+    const gl = -0.5 * hw(D) - 10,
+      gy = top - 1,
+      gh = 5.5,
+      gz = -D - w / 2;
+    em.beam([gl, gy, gz], [x0, gy, gz], 1.2, 1.2, C_RIG, true);
+    em.beam([gl, gy - gh, gz], [x0, gy - gh, gz], 1.2, 1.2, C_RIG, true);
+    const n = Math.max(2, Math.round((x0 - gl) / 7));
+    for (let i = 0; i <= n; i++) {
+      const x = gl + ((x0 - gl) * i) / n;
+      em.beam([x, gy - gh, gz], [x, gy, gz], 0.7, 0.7, C_RIG);
+      if (i < n) {
+        const xn = gl + ((x0 - gl) * (i + 1)) / n;
+        if (i % 2) em.beam([x, gy, gz], [xn, gy - gh, gz], 0.6, 0.6, C_RIG);
+        else em.beam([x, gy - gh, gz], [xn, gy, gz], 0.6, 0.6, C_RIG);
+      }
+    }
+  }
+
+  // ---------- the wall of trusses behind everything: flat bars, it is too far off for its depth to show ----------
+  {
+    const D = 205,
+      top = 90,
+      bot = -320;
+    part(top, bot);
+    const span = Math.ceil((1.5 * hw(D) + 30) / 30) * 30;
+    for (let x = -span; x <= span; x += 30) em.flat(x - 1.3, x + 1.3, bot, top, -D, C_RIG_FAR);
+    for (let y = top - 10, row = 0; y > bot; y -= 22, row++) {
+      em.flat(-span, span, y - 0.9, y + 0.9, -D, C_RIG_FAR);
+      for (let x = -span, i = 0; x < span; x += 30, i++) {
+        if ((i + row) % 2) em.bar(x, y, x + 30, y - 22, 1.3, -D, C_RIG_FAR);
+        else em.bar(x + 30, y, x, y - 22, 1.3, -D, C_RIG_FAR);
+      }
+    }
+  }
+
+  // ---------- Experience's level: a catwalk in from the left with a ladder off its end ----------
+  {
+    const zF = -44,
+      zB = -52,
+      zM = -48;
+    const yd = yX - 12;
+    const xr = (portrait ? 0.25 : -0.02) * hw(48),
+      xl = -1.5 * hw(52) - 10;
+    part(yd + 5, BOT);
+    em.beam([xl, yd - 0.45, zM], [xr, yd - 0.45, zM], zF - zB, 0.9, C_RIG_DECK, true);
+    em.beam([xl, yd - 1.6, zF + 0.3], [xr, yd - 1.6, zF + 0.3], 0.5, 1.5, C_RIG, true);
+    em.beam([xl, yd - 1.6, zB - 0.3], [xr, yd - 1.6, zB - 0.3], 0.5, 1.5, C_RIG, true);
+    for (let x = xr - 2; x > xl; x -= 5) em.beam([x, yd - 1.3, zF], [x, yd - 1.3, zB], 0.4, 0.9, C_RIG);
+    railing(xl, xr, yd, zF + 0.25, true);
+    railing(xl, xr, yd, zB - 0.25, false);
+    // hangers up to the level above
+    for (let x = xr - 1; x > xl; x -= 16) for (const z of [zF + 0.25, zB - 0.25]) em.beam([x, yd + 4.4, z], [x, TOP, z], 0.3, 0.3, C_RIG);
+    // the ladder: two rails and its rungs
+    const la = xr + 0.9,
+      lb = xr + 2.5;
+    for (const x of [la, lb]) em.beam([x, BOT, zM], [x, yd + 4.4, zM], 0.3, 0.3, C_RIG);
+    for (let y = yd + 3.4; y > BOT; y -= 1.25) em.flat(la, lb, y - 0.11, y + 0.11, zM, C_RIG);
+  }
+
+  // ---------- a run of pipes between the two levels, hung from above ----------
+  {
+    const D = 90,
+      y = yX + 17;
+    part(y + 3, y - 6);
+    const span = 1.5 * hw(D) + 20;
+    pipe(-span, span, y, -D, 1.15, C_RIG);
+    pipe(-span, span, y - 3, -D + 0.7, 0.7, C_RIG);
+    for (let x = -span + 9; x < span; x += 24) {
+      pipe(x - 0.5, x + 0.5, y, -D, 1.5, C_RIG_DECK);
+      em.beam([x, y + 1, -D], [x, TOP, -D], 0.3, 0.3, C_RIG);
+    }
+  }
+
+  // ---------- cables down from above, each ending in a block ----------
+  for (const [fx, D, yEnd] of [
+    [0.42, 40, yE - 3],
+    [-0.2, 84, yX + 5],
+    [0.86, 52, yX - 2],
+  ]) {
+    const x = fx * hw(D);
+    part(TOP, yEnd - 2);
+    em.beam([x, yEnd, -D], [x, TOP, -D], 0.22, 0.22, C_RIG);
+    em.beam([x, yEnd - 1.8, -D], [x, yEnd, -D], 1.3, 1.3, C_RIG_DECK, true);
+  }
+  em.rig = 0;
 }
 
 /** Total seconds from `start` until the last structure has fully revealed. */
@@ -452,6 +721,9 @@ export function buildScene(aspect: number): SceneData {
     }
   }
 
+  // ---------- the structure under the city ----------
+  buildRig(em, aspect);
+
   // ---------- marine snow ----------
   const mo = { norm: [] as number[], a: [] as number[], b: [] as number[] };
   for (let m = 0; m < 90; m++) {
@@ -459,6 +731,17 @@ export function buildScene(aspect: number): SceneData {
     mo.norm.push(rnd(), rnd());
     mo.a.push(near ? 3 + rnd() * 4 : 0.6 + rnd() * 1.2, 0.0015 + rnd() * 0.004, 0.2 + rnd() * 0.5);
     mo.b.push(rnd() * TAU, near ? 0.05 + rnd() * 0.08 : 0.12 + rnd() * 0.3, 0.5 + rnd() * 1.2);
+  }
+
+  // ---------- silt among the structure ----------
+  // Its own random sequence, so nothing above is laid out any differently for it. More of it near than far: the
+  // far ones are lost to the haze anyway. The shader places each one in the view at its own distance (SILT_VERT).
+  const si = { base: [] as number[], kind: [] as number[] };
+  const srnd = mulberry(77031);
+  for (let m = 0; m < SILT_COUNT; m++) {
+    const dist = 7 + Math.pow(srnd(), 1.5) * 115;
+    si.base.push(srnd(), srnd() * 900, -dist);
+    si.kind.push(0.13 + srnd() * srnd() * 0.49, 0.05 + srnd() * 0.22, srnd() * TAU, 0.6 + srnd() * 0.4);
   }
 
   return {
@@ -469,10 +752,12 @@ export function buildScene(aspect: number): SceneData {
       rel: Float32Array.from(em.rel),
       timing: Float32Array.from(em.tim),
       emissive: Float32Array.from(em.emi),
+      rig: Float32Array.from(em.rg),
       index: (em.n <= 65535 ? Uint16Array : Uint32Array).from(em.idx),
     },
     lights: { position: Float32Array.from(li.pos), timing: Float32Array.from(li.tim), phase: Float32Array.from(li.pha) },
     motes: { norm: Float32Array.from(mo.norm), a: Float32Array.from(mo.a), b: Float32Array.from(mo.b) },
+    silt: { base: Float32Array.from(si.base), kind: Float32Array.from(si.kind) },
   };
 }
 
