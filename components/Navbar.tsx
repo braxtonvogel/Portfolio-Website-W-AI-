@@ -51,6 +51,9 @@ export default function Navbar({
   const listRef = useRef<HTMLUListElement>(null);
   const activeIndex = items.findIndex((i) => i.active);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  // What canScroll holds now. The row calls updateArrows on every step of a scroll, and almost none of those steps
+  // changes either arrow: setting the state anyway re-rendered the whole bar each time, to the same result.
+  const shown = useRef({ left: false, right: false });
   const reducedMotion = usePrefersReducedMotion();
   const scrollBehavior = reducedMotion ? "auto" : "smooth";
 
@@ -60,7 +63,11 @@ export default function Navbar({
     const max = list.scrollWidth - list.clientWidth;
     const left = list.scrollLeft > 1;
     const right = list.scrollLeft < max - 1;
-    setCanScroll({ left, right });
+    if (left !== shown.current.left || right !== shown.current.right) {
+      const next = { left, right };
+      shown.current = next;
+      setCanScroll(next);
+    }
     // matches the arrows exactly - a side only ever fades when there's
     // actually more content past it, never just because the row happens to
     // scroll at all (see the .list rule in Navbar.module.css)
