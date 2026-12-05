@@ -24,6 +24,18 @@ const CERTIFICATION_ANSWER = `Yes — Braxton holds ${
     : CERTIFICATION_NAMES[0]
 }. You can view ${CERTIFICATION_NAMES.length > 1 ? "them" : "it"} on the Certifications page.`;
 
+/*
+ * What the Octopus Deploy certification teaches. The facts, and most of the wording, are those of its entry in
+ * lib/certifications.ts, which follows the "Octopus + Azure" note in lib/growthNotes.ts: change them there first, then
+ * here. The entry's title is read from the data, so the answers still name it, and still link to it, if it is renamed.
+ */
+const OCTOPUS_CERT =
+  certifications.find((c) => c.slug === "octopus-deploy")?.title ?? "Octopus Deploy Certifications";
+const OCTOPUS_ANSWER = `Yes — Braxton learned Octopus Deploy in Octopus Fundamentals, one of the four parts of his ${OCTOPUS_CERT} (the other three are GitOps courses). It covers the Octopus Way and the main building blocks: projects, environments, releases, deployments, runbooks, and variables. He put it to work in his Octopus + Azure project on the Early Dev floor, where Octopus creates a release from the .NET 11 container image and deploys it to Azure Container Apps.`;
+const GITOPS_ANSWER = `Yes — Braxton learned GitOps across three courses in his ${OCTOPUS_CERT}: GitOps Fundamentals (GitOps principles with Argo CD and Argo Rollouts, including progressive delivery), GitOps at Scale (managing apps across QA, staging, and production, and knowing which version is where), and GitOps Enterprise (multi-tenant Argo CD and preview environments).`;
+const ARGO_ANSWER = `Yes — Braxton learned Argo CD and Argo Rollouts in his ${OCTOPUS_CERT}: GitOps Fundamentals taught GitOps principles with both, including progressive delivery, and GitOps Enterprise covers multi-tenant Argo CD.`;
+const GITOPS_ENTERPRISE_ANSWER = `Yes — Braxton learned multi-tenant Argo CD and preview environments in GitOps Enterprise, part of his ${OCTOPUS_CERT}.`;
+
 /* ================= KNOWLEDGE BASE ================= */
 const knowledgeBase = {
   languages: {
@@ -411,6 +423,34 @@ const knowledgeBase = {
       "Yes — Braxton has experience working around Azure region restrictions on his TaskFlow project, where he had to read a policy assignment's raw allowed-locations parameter to find a region his subscription could actually deploy into.",
   },
 
+  // what the Octopus Deploy certification teaches; the answers are written out above the knowledge base
+  octopus: {
+    octopus: OCTOPUS_ANSWER,
+    // "OctopusDeploy" typed as one word; typed as two, "octopus" above already catches it
+    octopusdeploy: OCTOPUS_ANSWER,
+    // "runbook" and "rollout" are singular on purpose. A keyword of eight letters or more gets two edits of typo
+    // leeway, which let "rulebooks" and "callouts" through; the seven-letter forms still catch the plurals.
+    runbook: OCTOPUS_ANSWER,
+    // deployments are one of the building blocks the answer names. Without these keys the word gets the
+    // "not listed" reply, now that it no longer passes for a typo of "employment".
+    deployment: OCTOPUS_ANSWER,
+    deployments: OCTOPUS_ANSWER,
+
+    gitops: GITOPS_ANSWER,
+
+    // no bare "argo": the typo pass would also fire it for "cargo"
+    argocd: ARGO_ANSWER,
+    argorollouts: ARGO_ANSWER,
+    rollout: ARGO_ANSWER,
+    progressivedelivery: ARGO_ANSWER,
+
+    // both spellings: the typo pass only looks at single words, so "multi-tenancy" needs a key of its own
+    multitenant: GITOPS_ENTERPRISE_ANSWER,
+    multitenancy: GITOPS_ENTERPRISE_ANSWER,
+    previewenvironments: GITOPS_ENTERPRISE_ANSWER,
+    previewenvironment: GITOPS_ENTERPRISE_ANSWER,
+  },
+
   about: {
     contact: `You can reach Braxton directly at ${CONTACT_EMAIL} or ${CONTACT_PHONE}, or use the contact form on this site.`,
     touch: `You can reach Braxton directly at ${CONTACT_EMAIL} or ${CONTACT_PHONE}, or use the contact form on this site.`,
@@ -641,6 +681,16 @@ const MAX_PHRASE_WORDS = 3;
 // surfaces every topic instead of the first 3 crowding out the rest - a
 // focused single-topic question naturally never comes close to this cap.
 const MAX_MATCHES = 8;
+// Everyday words that sit within typo distance of a keyword without being a typo of it. Each one brought up an answer
+// nobody asked for:
+//   "teach", "each" -> "reach"       "what does the certification teach?" also gave the contact answer
+//   "reach"         -> "react"       "how do I reach him?" also gave the React answer
+//   "react"         -> "reach"       the same pair the other way round: "react" also gave the contact answer
+//   "clear"         -> "clean"       "Clear Measure" also gave the Clean Architecture answer
+//   "deployment"    -> "employment"  "deployment" gave the apprenticeship answer
+//   "employment"    -> "deployment"  the same pair the other way round, now that "deployment" is a keyword
+// A word listed here still matches a keyword it spells exactly.
+const NOT_TYPOS = new Set(["teach", "each", "reach", "react", "clear", "deployment", "employment"]);
 
 /** Finds up to MAX_MATCHES knowledge-base answers for a user message: exact
  * phrase matches first (checked as contiguous 1-3 word runs, squashed, so
@@ -684,7 +734,13 @@ function findMatches(input: string): string[] {
     const fuzzy =
       !exact &&
       key.length >= 4 &&
-      words.some((w) => w.length >= 4 && Math.abs(w.length - key.length) <= maxEdits && editDistance(w, key) <= maxEdits);
+      words.some(
+        (w) =>
+          w.length >= 4 &&
+          !NOT_TYPOS.has(w) &&
+          Math.abs(w.length - key.length) <= maxEdits &&
+          editDistance(w, key) <= maxEdits
+      );
 
     if (exact || fuzzy) {
       matches.push(answer);

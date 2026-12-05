@@ -123,7 +123,8 @@ export const certifications: Certification[] = [
   },
   {
     // one entry, four parts: the three GitOps courses and Octopus Fundamentals. Its facts come from the
-    // "Octopus + Azure" note in growthNotes.ts; keep the two in step.
+    // "Octopus + Azure" note in growthNotes.ts; keep the two in step. The site assistant repeats them in its own
+    // words (the OCTOPUS, GITOPS and ARGO answers in components/FakeAI.tsx): change those when these change.
     slug: "octopus-deploy",
     title: "Octopus Deploy Certifications",
     badge: "/Octopus_Fundamentals_Badge.webp",
